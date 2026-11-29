@@ -129,6 +129,25 @@
         </div>
       </form>
     </main>
+
+    <aside id="doc-panel" class="doc-panel" aria-label="Document">
+      <header class="doc-head">
+        <div class="doc-title">
+          <div id="doc-name" class="doc-name"></div>
+          <div class="doc-meta"><span id="doc-folder" class="doc-folder"></span><span id="doc-updated" class="doc-updated" role="status" aria-live="polite"></span></div>
+        </div>
+        <button id="doc-close" class="icon doc-close" type="button" aria-label="Close document" title="Close (Esc)">×</button>
+      </header>
+      <div class="doc-tools">
+        <select id="doc-switch" class="doc-switch hidden" aria-label="Documents in this chat"></select>
+        <div id="doc-view" class="doc-view hidden" role="group" aria-label="Show">
+          <button type="button" data-view="preview" aria-pressed="true">Formatted</button>
+          <button type="button" data-view="source" aria-pressed="false">Source</button>
+        </div>
+        <a id="doc-download" class="doc-download">Download</a>
+      </div>
+      <div id="doc-body" class="doc-body" tabindex="-1"></div>
+    </aside>
   </div>
 
   <div id="stats-page" class="stats-page hidden" role="dialog" aria-modal="true" aria-label="Usage stats">

@@ -147,6 +147,19 @@ card with the file's name, type and size that downloads it to whichever
 device you're on. Ask for a file on the host ("send me ~/Downloads/invoice.pdf")
 and it arrives the same way.
 
+### Reading documents
+
+A Markdown or text document an agent writes, edits or attaches opens in a
+reading panel beside the chat, like artifacts in the Claude app: **Open** on
+the Write or Edit card, or on an attached file's card. Markdown is shown
+formatted (with **Source** for the raw text), set for reading rather than
+chatting. When the agent writes the open document again, the panel shows the
+new version and marks it *Updated*. With several documents in the chat, a
+picker switches between them, and links from one document to another open
+in the panel too. On a wide screen it's a column of its own; on a phone or
+a narrow window it slides over the chat. See
+[docs/REFERENCE.md](docs/REFERENCE.md#reading-panel).
+
 ### Voice
 
 Press the microphone in the composer and talk; the words land in the message

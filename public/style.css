@@ -669,6 +669,80 @@ body.stats-open { overflow: hidden; }
   .usage-button { font-size: 11px; }
   .msg-user { max-width: 94%; }
 }
+/* Reading panel: a document the agent wrote, beside the chat. On wide
+   screens it's a column of its own; narrower, a sheet over the chat. The
+   document is set for reading, not chatting: a book face at 16px on a
+   measure of about 68 characters, with the interface around it in the
+   page's own sans. */
+.doc-panel { display: none; flex-direction: column; min-width: 0; min-height: 0; background: var(--card); border-left: 1px solid var(--border); }
+.doc-panel.open { display: flex; flex: none; width: clamp(380px, 42vw, 760px); }
+.doc-head { display: flex; align-items: center; gap: 12px; min-height: 73px; padding: 12px 12px 10px 28px; }
+.doc-title { flex: 1; min-width: 0; }
+.doc-name { overflow: hidden; font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.doc-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.doc-folder { overflow: hidden; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.doc-updated { flex: none; color: var(--accent); font-weight: 650; }
+.doc-updated:empty { display: none; }
+.doc-close { flex: none; width: 40px; height: 40px; padding: 0; color: var(--muted); font-size: 26px; line-height: 1; border-radius: 10px; touch-action: manipulation; }
+.doc-tools { display: flex; align-items: center; gap: 8px; padding: 0 16px 12px 28px; border-bottom: 1px solid var(--border); }
+.doc-switch { min-width: 0; max-width: 260px; padding: 5px 8px; font-size: 12px; }
+.doc-view { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--code-bg); border: 1px solid var(--border); }
+.doc-view button { min-height: 28px; padding: 3px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
+.doc-view button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(29, 40, 75, .12); }
+.doc-download { margin-left: auto; padding: 5px 4px; color: var(--accent); font-size: 12px; font-weight: 600; text-decoration: none; }
+.doc-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 28px 28px 64px; outline: none; }
+.doc-body:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.doc-page { max-width: 68ch; margin: 0 auto; font: 16px/1.65 Charter, "Iowan Old Style", "Sitka Text", Cambria, Georgia, serif; word-wrap: break-word; }
+.doc-page > :first-child { margin-top: 0; }
+.doc-page h1, .doc-page h2, .doc-page h3, .doc-page h4 { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 650; line-height: 1.25; text-wrap: balance; margin: 1.6em 0 .5em; }
+.doc-page h1 { font-size: 26px; letter-spacing: -.02em; }
+.doc-page h2 { font-size: 20px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.doc-page h3 { font-size: 17px; }
+.doc-page h4 { font-size: 15px; }
+.doc-page a { color: var(--accent); }
+.doc-page li + li { margin-top: .25em; }
+.doc-page blockquote { margin: 1em 0; padding: 0 0 0 16px; border-left: 3px solid var(--border); color: var(--muted); }
+.doc-page hr { border: 0; border-top: 1px solid var(--border); margin: 2em 0; }
+.doc-page :not(pre) > code { padding: 2px 5px; border-radius: 5px; background: var(--code-bg); font-size: .82em; }
+.doc-page pre { overflow-x: auto; padding: 13px 15px; border: 1px solid var(--border); border-radius: 8px; background: var(--code-bg); font-size: 12.5px; line-height: 1.55; }
+.doc-page table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 14px; line-height: 1.45; }
+.doc-page th, .doc-page td { padding: 6px 10px; border: 1px solid var(--border); }
+.doc-page th { text-align: left; background: var(--code-bg); }
+.doc-page img { max-width: 100%; border-radius: 6px; cursor: zoom-in; }
+.doc-source { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 4; }
+.doc-message { max-width: 40ch; margin: 48px auto 0; color: var(--muted); text-align: center; }
+.doc-message p { margin: 0 0 12px; }
+.doc-message-download { color: var(--accent); font-weight: 600; }
+/* "Open" on a tool card that wrote a document. */
+.tool .t-open { float: right; position: relative; margin: -3px 0 -3px 10px; padding: 2px 9px; border-radius: 7px; color: var(--accent); background: transparent; border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); font-size: 12px; font-weight: 650; line-height: 1.4; touch-action: manipulation; }
+.tool .t-open::after { content: ''; position: absolute; inset: -8px -4px; }
+.tool .t-open:active:not(:disabled) { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) {
+  .doc-close:hover { color: var(--text); background: var(--code-bg); }
+  .doc-view button:hover:not([aria-pressed="true"]) { color: var(--text); }
+  .doc-download:hover { text-decoration: underline; }
+  .tool .t-open:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+}
+/* Narrower than a chat plus a page: the panel is a sheet over the chat. */
+@media (max-width: 1099px) {
+  .doc-panel { display: flex; position: fixed; z-index: 28; inset: 0 0 0 auto; width: min(640px, 100vw); height: 100dvh; padding-top: env(safe-area-inset-top); border-left: 1px solid var(--border); box-shadow: -12px 0 36px rgba(20, 26, 48, .18); transform: translateX(105%); visibility: hidden; transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 240ms; }
+  .doc-panel.open { width: min(640px, 100vw); transform: none; visibility: visible; transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1); }
+}
+@media (max-width: 760px) {
+  .doc-head { min-height: 65px; padding: 9px 8px 8px 16px; }
+  .doc-close { width: 44px; height: 44px; }
+  .doc-tools { padding: 0 12px 10px 16px; flex-wrap: wrap; }
+  .doc-switch { max-width: 100%; flex: 1 1 100%; font-size: 16px; }
+  .doc-view button { min-height: 36px; }
+  .doc-download { padding: 10px 4px; }
+  .doc-body { padding: 20px 18px calc(48px + env(safe-area-inset-bottom)); }
+  .doc-page { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-panel, .doc-panel.open { transition: none; }
+  .tool .t-open:active:not(:disabled) { transform: none; }
+}
+
 /* Image viewer: the image fills the viewport over a dark backdrop. */
 .image-viewer { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: transparent; display: none; align-items: center; justify-content: center; overscroll-behavior: contain; }
 .image-viewer[open] { display: flex; animation: viewer-in 200ms cubic-bezier(0.23, 1, 0.32, 1); }

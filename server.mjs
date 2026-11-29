@@ -587,6 +587,7 @@ const FILE_TYPES = {
   '.flac': 'audio/flac',
 };
 const MAX_IMAGE_FILE_BYTES = 50 * 1024 * 1024; // videos and audio are streamed, so they have no cap
+const MAX_DOC_BYTES = 2 * 1024 * 1024; // a document the page shows in its reading panel
 
 const UPLOADS = UPLOADS_DIR;
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
@@ -972,6 +973,31 @@ const server = http.createServer(async (req, res) => {
         .createReadStream(file, { start, end })
         .on('error', () => res.destroy())
         .pipe(res);
+    }
+
+    if (p === '/api/doc' && req.method === 'GET') {
+      // A text document on this machine (one an agent wrote, edited or
+      // attached), for the page's reading panel. Any file can already be
+      // downloaded through /api/file, so this only adds reading it as text.
+      const asked = url.searchParams.get('path') || '';
+      const file = asked.startsWith('~/') ? path.join(os.homedir(), asked.slice(2)) : asked;
+      if (!path.isAbsolute(file)) return send(res, 400, { error: 'Not an absolute path' });
+      let stat;
+      try {
+        stat = fs.statSync(file);
+      } catch {
+        return send(res, 404, { error: 'This file isn’t on the host; it may have been moved or deleted.' });
+      }
+      if (!stat.isFile()) return send(res, 404, { error: 'This isn’t a file.' });
+      if (stat.size > MAX_DOC_BYTES) return send(res, 413, { error: `Too large to show here (${Math.round(stat.size / 1048576)} MB); download it instead.`, size: stat.size });
+      let buf;
+      try {
+        buf = fs.readFileSync(file);
+      } catch (err) {
+        return send(res, 403, { error: `Couldn’t read it: ${err.code || err.message}` });
+      }
+      if (buf.subarray(0, 8192).includes(0)) return send(res, 415, { error: 'Not a text file; download it instead.', size: stat.size });
+      return send(res, 200, { path: file, text: buf.toString('utf8'), size: stat.size, mtime: stat.mtimeMs });
     }
 
     if (p === '/api/upload' && req.method === 'POST') {
