@@ -37,6 +37,7 @@ import * as compare from './lib/compare.mjs';
 import * as memory from './lib/memory.mjs';
 import * as privates from './lib/private.mjs';
 import { stageOf, onStagesChanged } from './lib/stages.mjs';
+import { listSessions } from './lib/listings.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const STARTED = Date.now(); // pages compare this to tell a restarted server from the old one
@@ -430,7 +431,7 @@ async function listProjects() {
     byDir.set(dir, { dir, name, inRoot: true, lastModified: 0, sessions: 0, recent: [], attention: [], tagged: [] });
   }
   const agents = await availableBackends();
-  const lists = await Promise.allSettled(agents.map((b) => b.listSessions()));
+  const lists = await Promise.allSettled(agents.map((b) => listSessions(b)));
   for (const [index, r] of lists.entries()) {
     if (r.status === 'rejected') {
       console.error('listSessions failed:', r.reason);
@@ -500,7 +501,7 @@ async function listConversations(dir) {
   for (const b of await availableBackends()) {
     let sessions = [];
     try {
-      sessions = await b.listSessions(dir);
+      sessions = await listSessions(b, dir);
     } catch (err) {
       console.error(`${b.id} listSessions failed:`, err);
     }
@@ -1032,10 +1033,9 @@ const server = http.createServer(async (req, res) => {
       // Opening a chat counts as reading it. `id` may be a temp key of a
       // conversation that is still starting, which has no stored state yet.
       const sessionId = conv?.sessionId || (id.startsWith('new-') ? null : id);
-      if (sessionId) {
-        markRead(agent, sessionId);
-        hub.broadcast({ type: 'sessions_changed', dir });
-      }
+      // Only a chat that was unread changes the sidebars; telling them for
+      // every open made each page refetch its whole sidebar.
+      if (sessionId && markRead(agent, sessionId)) hub.broadcast({ type: 'sessions_changed', dir });
       const context = conv?.context || (sessionId && (await backend.context?.(sessionId, dir).catch(() => null))) || null;
       return send(res, 200, { items, live: conv ? hub.snapshot(conv) : null, settings: sessionId ? await chatSettings(backend, sessionId, dir) : null, context });
     }
@@ -1375,8 +1375,9 @@ const server = http.createServer(async (req, res) => {
       if (!a || !backends.has(a) || typeof sid !== 'string' || !SESSION_ID.test(sid)) {
         return send(res, 400, { error: 'Bad session' });
       }
-      markRead(a, sid);
-      hub.broadcast({ type: 'sessions_changed', dir });
+      // Every page watching the turn sends this; only the first one changes
+      // anything the other pages show.
+      if (markRead(a, sid)) hub.broadcast({ type: 'sessions_changed', dir });
       return send(res, 200, { ok: true });
     }
 
