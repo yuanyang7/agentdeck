@@ -722,6 +722,43 @@ attachment`, `nosniff`, a sandboxing CSP), so an HTML or SVG file is never
 rendered on agentdeck's origin. This adds nothing an approved browser
 couldn't already do by asking an agent to `cat` the file.
 
+### Reading panel
+
+Documents (`.md`, `.markdown`, `.mdown`, `.mdx`, `.txt`, `.text`, `.rst`,
+`.adoc`, `.asciidoc`, `.org`) open in a panel beside the chat instead of
+downloading. They come from three places:
+
+- a tool call that wrote or edited one (any tool whose name has *write*,
+  *edit*, *patch*, *replace*, *create* or *notebook* in it: Claude Code's
+  Write/Edit/MultiEdit, Codex's file changes, opencode's write/edit/patch,
+  Gemini's file writes). Its card gets an **Open** button once the call is
+  done. Each agent's tool items carry the paths the call names as `files`
+  (lib/items.mjs);
+- an attached file (the card's action reads **Open**);
+- a markdown link to one in a reply, or in a document already in the panel.
+
+Cmd-, Ctrl- or Shift-click still downloads. Markdown shows formatted, with
+YAML front matter as a code block and relative images and links resolved
+from the document's own folder; **Source** shows the raw text. Other text
+files show as source. When a Write or Edit of the open document finishes,
+the panel fetches it again, keeps the scroll position and shows *Updated*
+for a few seconds. With more than one document in the chat, a picker in the
+panel lists them. The open document is in the URL (`doc=`), so a reload
+reopens it; a private chat leaves it out, as it does the chat. Esc (with
+focus in the panel) or × closes it.
+
+At 1100 px and wider the panel is a column to the right of the chat; below
+that it's a sheet over the chat, and the chat can't be used until it's
+closed.
+
+The text comes from `GET /api/doc?path=<absolute or ~/ path>`, which returns
+`{ path, text, size, mtime }` for a regular file up to 2 MB that has no NUL
+byte in its first 8 KB, and 404, 413 (too large) or 415 (not text)
+otherwise; the panel then offers the download. It serves only approved
+browsers, like `/api/file?download=1`, which already lets them download any
+file, so it adds no new access. The HTML it renders goes through the same
+DOMPurify pass as replies.
+
 ## Subagent logs
 
 A Claude Code subagent keeps its own transcript beside the chat's:

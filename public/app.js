@@ -34,8 +34,12 @@ const ui = {
   items: new Map(), // id -> transcript item (see lib/items.mjs)
   els: new Map(), // id -> rendered element
   imagePaths: new Set(), // absolute image paths the agent's tools touched
+  docs: new Map(), // absolute path -> true: documents this chat wrote or attached, in the order they came
 };
 let pendingAnnouncementTimer = 0;
+// The document open in the reading panel (see "reading panel" below).
+const docPanel = { path: null, text: null, mtime: 0, view: 'preview', seq: 0, opener: null, fresh: 0 };
+const narrowDoc = matchMedia('(max-width: 1099px)'); // the panel lies over the chat
 
 // crypto.randomUUID needs a secure context, which plain http on the tailnet isn't.
 const randomId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -76,7 +80,7 @@ function readHash() {
   // Links from before there were several agents have no `a`; those are Claude.
   // `prompt` comes from tools that hand a task over (e.g. demoreel's dashboard):
   // it fills a new chat's composer and is never sent on its own.
-  return { dir: h.get('dir'), agent: h.get('a') || 'claude', s: h.get('s'), g: h.get('g'), prompt: h.get('prompt') };
+  return { dir: h.get('dir'), agent: h.get('a') || 'claude', s: h.get('s'), g: h.get('g'), prompt: h.get('prompt'), doc: h.get('doc') };
 }
 function writeHash() {
   const h = new URLSearchParams();
@@ -89,6 +93,9 @@ function writeHash() {
     h.set('a', ui.agent);
     h.set('s', ui.sessionId);
   }
+  // The document open in the reading panel, so a reload or a shared link
+  // opens it again.
+  if (docPanel.path && !showingPrivate()) h.set('doc', docPanel.path);
   history.replaceState(null, '', '#' + h.toString());
 }
 
@@ -642,7 +649,7 @@ function setSidebarOpen(open) {
   $('toggle-sidebar').setAttribute('aria-label', open ? 'Close conversations' : 'Open conversations');
   $('sidebar').inert = mobileSidebar.matches && !open;
   $('sidebar').setAttribute('aria-hidden', String(mobileSidebar.matches && !open));
-  document.querySelector('.main').inert = open;
+  syncMainInert();
   if (open) $('close-sidebar').focus();
   else if (hadFocus && mobileSidebar.matches) $('toggle-sidebar').focus();
 }
@@ -659,12 +666,16 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- conversation ----------
 
-function resetView() {
+// `keepDoc`: the same conversation is being loaded again (after a dropped
+// connection), so the document being read stays open.
+function resetView({ keepDoc = false } = {}) {
   forgetMoveOffers();
   $('messages').innerHTML = '';
   ui.items.clear();
   ui.els.clear();
   ui.imagePaths.clear();
+  ui.docs.clear();
+  if (!keepDoc) closeDoc({ keepHash: true });
   ui.mode = null;
   ui.pending = [];
   ui.queue = [];
@@ -754,6 +765,7 @@ async function openConversation(agent, id) {
   ui.private = false;
   const dir = ui.dir;
   const temp = id.startsWith('new-');
+  const again = !ui.group && ui.key === (temp ? id : `${agent}:${id}`);
   ui.key = temp ? id : `${agent}:${id}`;
   ui.sessionId = temp ? null : id;
   ui.settings = null;
@@ -764,7 +776,7 @@ async function openConversation(agent, id) {
   $('just-ask').classList.remove('on');
   renderFolders();
   const key = ui.key;
-  resetView();
+  resetView({ keepDoc: again });
   selectAgent(agent);
   renderAgentPicker();
   renderPrivate();
@@ -834,8 +846,13 @@ function hostPath(src) {
   }
   if (/^[a-z][\w+.-]*:/i.test(src)) return null;
   if (src.startsWith('/') || src.startsWith('~/')) return src;
-  return ui.dir ? ui.dir + '/' + src.replace(/^\.\//, '') : null;
+  const base = mdBase || ui.dir;
+  return base ? base + '/' + src.replace(/^\.\//, '') : null;
 }
+
+// Paths in a document shown in the reading panel are relative to its folder,
+// not the project's; md() sees this while it renders one.
+let mdBase = null;
 
 function hostFile(src) {
   const file = hostPath(src);
@@ -905,8 +922,10 @@ function attachmentCard(raw, streaming) {
   meta.append(size, ' · ', shortFolder(folder));
   body.append(el('span', 'reply-file-name', name), meta);
   const image = IMAGE_FILE.test(name);
-  a.append(body, el('span', 'reply-file-action', image ? 'View' : 'Download'));
+  const doc = DOC_FILE.test(name);
+  a.append(body, el('span', 'reply-file-action', image ? 'View' : doc ? 'Open' : 'Download'));
   if (image) viewInstead(a, file);
+  if (doc) readInstead(a, file);
   if (!streaming) {
     fetch(a.href, { method: 'HEAD' })
       .then((r) => {
@@ -946,6 +965,224 @@ function addAttachments(root, streaming) {
     if (list.children.length) code.parentElement.replaceWith(list);
   }
 }
+
+// ---------- reading panel ----------
+
+// Documents an agent writes, edits or attaches (Markdown, plain text) open in
+// a panel beside the chat instead of downloading: a column on wide screens, a
+// sheet over the chat on narrow ones. Markdown shows formatted, with its
+// source a tap away. When the agent writes the open document again, the panel
+// shows the new version where the reader was.
+const DOC_FILE = /\.(?:md|markdown|mdown|mdx|txt|text|rst|adoc|asciidoc|org)$/i;
+const MARKDOWN_FILE = /\.(?:md|markdown|mdown|mdx)$/i;
+const WRITE_TOOL = /write|edit|patch|replace|create|notebook/i;
+
+// Documents a tool call wrote or edited, as absolute paths on the host.
+function writtenDocs(item) {
+  if (!WRITE_TOOL.test(item.name || '') || /^read/i.test(item.name || '')) return [];
+  return (item.files || []).filter((f) => DOC_FILE.test(f)).map(hostPath).filter(Boolean);
+}
+
+function noteDoc(path) {
+  ui.docs.set(path, true);
+  if (docPanel.path) renderDocSwitch();
+}
+
+function readInstead(a, file) {
+  noteDoc(file);
+  a.addEventListener('click', (e) => {
+    if (!a.hasAttribute('href') || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    openDoc(file, a);
+  });
+}
+
+function openDoc(path, opener) {
+  const same = docPanel.path === path;
+  docPanel.path = path;
+  if (opener) docPanel.opener = opener;
+  noteDoc(path);
+  setDocOpen(true);
+  writeHash();
+  if (!same) {
+    docPanel.text = null;
+    docPanel.view = 'preview';
+    loadDoc();
+  } else refreshDoc(); // it may have changed since it was opened
+  $('doc-body').focus({ preventScroll: true });
+}
+
+function closeDoc({ keepHash = false } = {}) {
+  if (!docPanel.path) return;
+  const back = docPanel.opener;
+  const hadFocus = $('doc-panel').contains(document.activeElement);
+  Object.assign(docPanel, { path: null, text: null, opener: null });
+  docPanel.seq++;
+  setDocOpen(false);
+  if (!keepHash) writeHash();
+  if (hadFocus) (back?.isConnected ? back : $('input')).focus({ preventScroll: true });
+}
+
+function setDocOpen(open) {
+  const panel = $('doc-panel');
+  panel.classList.toggle('open', open);
+  panel.inert = !open;
+  panel.setAttribute('aria-hidden', String(!open));
+  syncMainInert();
+}
+
+// The chat can't be used under the open sidebar on a phone, nor under the
+// reading panel when it lies over the chat.
+function syncMainInert() {
+  document.querySelector('.main').inert = $('sidebar').classList.contains('open') || (!!docPanel.path && narrowDoc.matches);
+}
+
+narrowDoc.addEventListener('change', () => setDocOpen(!!docPanel.path));
+
+async function loadDoc({ live = false } = {}) {
+  const path = docPanel.path;
+  const seq = ++docPanel.seq;
+  renderDocHead();
+  // A loading line only if it takes a moment; a live refresh keeps the old
+  // version up until the new one is in.
+  const slow = live ? 0 : setTimeout(() => seq === docPanel.seq && showDocMessage('Loading…'), 200);
+  let data;
+  try {
+    data = await api('/api/doc?path=' + encodeURIComponent(path));
+  } catch (err) {
+    clearTimeout(slow);
+    if (seq !== docPanel.seq || err.message === 'not approved') return;
+    if (live && docPanel.text != null) return; // keep what's shown; the next write tries again
+    docPanel.text = null;
+    renderDocHead();
+    showDocMessage(err.message || 'Couldn’t open this document.', err.status === 413 || err.status === 415);
+    return;
+  }
+  clearTimeout(slow);
+  if (seq !== docPanel.seq) return;
+  const changed = docPanel.text !== data.text;
+  Object.assign(docPanel, { text: data.text, mtime: data.mtime });
+  if (live && changed) docPanel.fresh = Date.now();
+  renderDocHead();
+  if (changed || !live) renderDocBody();
+}
+
+// Several writes in a row (or a reloaded history) fetch the document once.
+let docRefresh = 0;
+function refreshDoc() {
+  clearTimeout(docRefresh);
+  docRefresh = setTimeout(() => docPanel.path && loadDoc({ live: true }), 150);
+}
+
+function renderDocHead() {
+  const path = docPanel.path;
+  if (!path) return;
+  const name = path.split('/').pop() || path;
+  $('doc-name').textContent = name;
+  $('doc-name').title = path;
+  const folder = path.slice(0, path.length - name.length - 1) || '/';
+  const when = docPanel.text != null && docPanel.mtime ? clockLabel(docPanel.mtime) : '';
+  $('doc-folder').textContent = shortFolder(folder) + (when ? ` · ${when}` : '');
+  const fresh = Date.now() - docPanel.fresh < 4000;
+  $('doc-updated').textContent = fresh ? 'Updated' : '';
+  if (fresh) setTimeout(() => Date.now() - docPanel.fresh >= 4000 && ($('doc-updated').textContent = ''), 4100);
+  $('doc-download').href = downloadUrl(path);
+  $('doc-download').setAttribute('download', name);
+  const markdown = MARKDOWN_FILE.test(name) && docPanel.text != null;
+  $('doc-view').classList.toggle('hidden', !markdown);
+  for (const b of $('doc-view').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.view === docPanel.view));
+  renderDocSwitch();
+}
+
+// With more than one document in the chat, a picker switches between them.
+function renderDocSwitch() {
+  const sel = $('doc-switch');
+  const paths = [...ui.docs.keys()];
+  if (docPanel.path && !ui.docs.has(docPanel.path)) paths.push(docPanel.path);
+  sel.classList.toggle('hidden', paths.length < 2);
+  if (paths.length < 2) return;
+  const names = paths.map((p) => p.split('/').pop());
+  sel.replaceChildren(...paths.map((p, i) => {
+    // Two files with one name are told apart by their folder.
+    const dup = names.indexOf(names[i]) !== names.lastIndexOf(names[i]);
+    return Object.assign(document.createElement('option'), { value: p, textContent: dup ? shortFolder(p) : names[i] });
+  }));
+  sel.value = docPanel.path;
+}
+
+function showDocMessage(text, download = false) {
+  const box = el('div', 'doc-message');
+  box.append(el('p', '', text));
+  if (download && docPanel.path) {
+    const a = el('a', 'doc-message-download', 'Download it');
+    a.href = downloadUrl(docPanel.path);
+    a.setAttribute('download', '');
+    box.append(a);
+  }
+  $('doc-body').replaceChildren(box);
+}
+
+function renderDocBody() {
+  const body = $('doc-body');
+  const text = docPanel.text;
+  if (text == null) return;
+  const top = body.scrollTop;
+  if (!text.trim()) {
+    showDocMessage('This document is empty.');
+    return;
+  }
+  const markdown = MARKDOWN_FILE.test(docPanel.path) && docPanel.view === 'preview';
+  if (markdown) {
+    const page = el('article', 'doc-page');
+    mdBase = docPanel.path.slice(0, docPanel.path.lastIndexOf('/')) || '/';
+    try {
+      // Front matter shows as a block of its own, not as a stray heading.
+      page.innerHTML = md(text.replace(/^---\n[\s\S]*?\n---\n/, (m) => '```yaml\n' + m.slice(4, -4) + '\n```\n'));
+    } finally {
+      mdBase = null;
+    }
+    for (const img of page.querySelectorAll('img')) {
+      if (!img.closest('a')) img.addEventListener('click', () => openImage(img.src));
+    }
+    body.replaceChildren(page);
+  } else {
+    const pre = el('pre', 'doc-source');
+    pre.textContent = text;
+    body.replaceChildren(pre);
+  }
+  body.scrollTop = top;
+}
+
+// Links in a document: another document opens here, a picture in the viewer.
+$('doc-body').addEventListener('click', (e) => {
+  const a = e.target.closest('a[download]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const file = new URL(a.href, location.href).searchParams.get('path') || '';
+  if (DOC_FILE.test(file)) {
+    e.preventDefault();
+    openDoc(file);
+  } else if (IMAGE_FILE.test(file)) {
+    e.preventDefault();
+    openImage(hostFile(file));
+  }
+});
+$('doc-close').addEventListener('click', () => closeDoc());
+$('doc-switch').addEventListener('change', (e) => openDoc(e.target.value));
+$('doc-view').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-view]');
+  if (!b || b.dataset.view === docPanel.view) return;
+  docPanel.view = b.dataset.view;
+  $('doc-body').scrollTop = 0;
+  renderDocHead();
+  renderDocBody();
+});
+$('doc-panel').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !e.defaultPrevented) {
+    e.preventDefault();
+    closeDoc();
+  }
+});
+setDocOpen(false);
 
 // Links in replies open in a new tab so the chat stays put. In-page anchors
 // (#...) keep their normal behaviour.
@@ -1450,6 +1687,7 @@ function renderItem(item, streaming) {
       for (const a of d.querySelectorAll('a[download]:not(.reply-file)')) {
         const file = new URL(a.href, location.href).searchParams.get('path') || '';
         if (IMAGE_FILE.test(file)) viewInstead(a, file);
+        else if (DOC_FILE.test(file)) readInstead(a, file);
       }
       if (!streaming) addLinkedPlayers(d);
       for (const img of d.querySelectorAll('img')) {
@@ -1483,6 +1721,21 @@ function renderItem(item, streaming) {
       s.appendChild(el('span', 't-name', item.name || 'Tool'));
       if (item.summary) s.appendChild(el('span', 't-arg', '  ' + item.summary));
       s.appendChild(el('span', 't-state', TOOL_STATE[item.status] || '…'));
+      // A document the call wrote or edited opens in the reading panel.
+      const doc = item.status !== 'error' && writtenDocs(item)[0];
+      if (doc) {
+        noteDoc(doc);
+        const open = el('button', 't-open', 'Open');
+        open.type = 'button';
+        open.title = `Read ${doc.split('/').pop()} beside the chat`;
+        open.disabled = item.status === 'running';
+        open.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openDoc(doc, open);
+        });
+        s.prepend(open);
+      }
       const body = el('div', 't-body');
       if (item.detail) body.appendChild(el('pre', '', item.detail));
       if (item.subagent) body.appendChild(subagentSection(item, d));
@@ -1600,6 +1853,8 @@ function upsert(patch, streaming) {
   }
   ui.items.set(item.id, item);
   rememberImagePaths(item);
+  // The agent just rewrote the document being read: show the new version.
+  if (docPanel.path && item.kind === 'tool' && item.status === 'done' && prev?.status !== 'done' && writtenDocs(item).includes(docPanel.path)) refreshDoc();
   const node = renderItem(item, streaming);
   if (old) {
     const card = (n) => (n.matches('.tool-wrap') ? n.firstChild : n);
@@ -5104,8 +5359,10 @@ async function start() {
   startUsageAlerts();
   await loadSessions();
   if (h.g) await openGroup(h.g).catch(() => newConversation());
-  else if (h.s) await openConversation(h.agent, h.s);
-  else {
+  else if (h.s) {
+    await openConversation(h.agent, h.s);
+    if (h.doc) openDoc(h.doc);
+  } else {
     newConversation(); // rewrites the hash, so the prompt doesn't come back on reload
     if (h.prompt) {
       $('input').value = h.prompt;
