@@ -162,6 +162,10 @@ result that failed with HTTP 429 or says "You've hit your … limit".
   chat. Background tasks still running are stopped with it: a subagent
   would fail on the same limit anyway, and nothing can reply to the others
   until the reset.
+- After a turn's input is closed, the CLI still answers the task
+  notifications it already has (a background subagent that failed on the
+  limit). If that answer is the limit, it counts and the chat pauses. A
+  result sent after the close can add a limit but never clears one.
 - The chat continues one minute after the reset, and never sooner than five
   minutes after hitting the limit. The reset time comes from the CLI's
   `rate_limit_event`. That event doesn't always come, so the next source is
