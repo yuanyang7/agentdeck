@@ -1727,6 +1727,21 @@ function setRunning(running) {
   updateForkable();
 }
 
+// conversation key -> what the sidebar shows of it, as its last status said.
+// Most statuses while a chat runs only carry a new context size or background
+// task list, which the sidebar doesn't show; refetching it for each of those
+// kept every open page, and the server listing chats for them, busy.
+const listed = new Map();
+
+// Whether a status changes what the sidebar shows: a chat's working, paused
+// or waiting state, its pending approvals, or a chat seen for the first time.
+function sidebarSees(ev) {
+  const shown = JSON.stringify([!!ev.running, (ev.pending || []).length, ev.resume?.at || null, ev.after?.key || null, ev.after?.title || null, ev.dir || null]);
+  if (listed.get(ev.key) === shown) return false;
+  listed.set(ev.key, shown);
+  return true;
+}
+
 let sidebarRefreshTimer = 0;
 function scheduleSidebarRefresh() {
   clearTimeout(sidebarRefreshTimer);
@@ -1806,7 +1821,7 @@ function connectEvents() {
     }
     if (ev.type === 'status') {
       soundForStatus(ev);
-      scheduleSidebarRefresh();
+      if (sidebarSees(ev)) scheduleSidebarRefresh();
     }
     if (ui.group) handleGroupEvent(ev);
     else if (ui.key && ev.key === ui.key) handleTurnEvent(ev);
@@ -1821,6 +1836,7 @@ function connectEvents() {
     // EventSource reconnects on its own; resync the open conversation when it does.
     es.onopen = () => {
       if (ui.key) openConversation(ui.agent, ui.sessionId || ui.key);
+      listed.clear();
       scheduleSidebarRefresh();
     };
   };

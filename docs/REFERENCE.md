@@ -1012,6 +1012,8 @@ its own, and the prompt leaves the address once the page has read it.
   restarts; the waiting itself is in `lib/hub.mjs`.
 - `lib/stages.mjs`: each chat's stage, read from its transcript in the
   background and cached.
+- `lib/listings.mjs`: the agents' chat listings, shared by pages asking at
+  once and kept for two seconds, or until agentdeck changes a chat itself.
 - `lib/stats.mjs`: the Stats page's data, scanned from the agents' own files
   into hour buckets and cached per file; `public/stats.js` renders it.
 - `lib/agents/`: one adapter per agent (`claude.mjs`, `codex.mjs`,
