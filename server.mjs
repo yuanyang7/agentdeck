@@ -331,6 +331,30 @@ const waitingChats = () => hub.starting().filter((c) => !c.running).length;
 
 // ---------- project bar (Tool Hub) ----------
 
+// Whether the browser asking runs on this machine: it came in on loopback, or
+// from one of this machine's own addresses (the Tailscale IP, when agentdeck
+// is opened by its tailnet name or IP on the host itself).
+function fromThisMachine(req) {
+  let ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  if (ip === '127.0.0.1' || ip === '::1') {
+    const fwd = (req.headers['x-forwarded-for'] || '').split(',')[0].trim().replace(/^::ffff:/, '');
+    if (!net.isIP(fwd)) return true;
+    ip = fwd;
+  }
+  return ip === '127.0.0.1' || ip === '::1' || Object.values(os.networkInterfaces()).flat().some((a) => a?.address === ip);
+}
+
+// The host a page should use for Tool Hub and the tools it runs. From another
+// device that's the host the page used for agentdeck, since the hub relays
+// them to the Tailscale IP. On this machine it's `localhost`, the name Tool
+// Hub's own links use: a web app's browser storage (an autosave, say) belongs
+// to the exact address, so a tool opened by its tailnet name would start
+// empty. (The feedback dashboard listens on the Tailscale IP only, so it
+// keeps the page's host.)
+function localHost(req) {
+  return fromThisMachine(req) ? 'localhost' : (req.headers.host || 'localhost').replace(/:\d+$/, '');
+}
+
 // The open workspace's tool in Tool Hub (lib/toolhub.mjs), with the links the
 // page needs. The hub relays each tool's port on the Tailscale IP, so a tool
 // is reached under the host the page used for agentdeck, and so is the hub.
@@ -338,7 +362,7 @@ async function hubStatus(req, dir) {
   if (!toolhub.enabled) return { hub: null, disabled: true };
   const tool = await toolhub.toolFor(dir);
   if (tool === undefined) return { hub: null };
-  const host = toolhub.host || (req.headers.host || 'localhost').replace(/:\d+$/, '');
+  const host = toolhub.host || localHost(req);
   const base = `http://${host}`;
   return {
     hub: { url: `${base}:${toolhub.port}/${tool ? `#tool=${encodeURIComponent(tool.id)}` : ''}` },
