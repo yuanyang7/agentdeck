@@ -86,8 +86,8 @@ modes mean. The **Usage** button in the header shows the plan limits of
 whichever agent's login is active. A tick on each bar marks the expected
 usage, meaning where you'd be by now if you spread the limit evenly over its
 window, so you can see whether you're ahead of or behind that pace. The bar
-turns amber when you're more than 10 points ahead. When a weekly limit of any of the three
-agents resets within a day with at least 40% of it unused, a banner says so,
+turns amber when you're more than 10 points ahead. When a weekly limit of any
+agent resets within a day with at least 40% of it unused, a banner says so,
 so you can spend it before it's gone; dismiss it and it stays away until
 that window resets.
 
@@ -233,8 +233,8 @@ one. Chats can wait in a chain, each for the one before. See
 
 ### Usage limits
 
-When a Claude Code turn runs into a plan limit ("You've hit your session
-limit · resets 3:30am"), the chat pauses and carries on by itself once the
+When a Claude Code or Gemini turn runs into a plan limit ("You've hit your
+session limit · resets 3:30am"), the chat pauses and carries on by itself once the
 limit resets, as the Claude app does. A bar above the composer says which
 limit it hit and when the chat continues, with **Continue now** and
 **Don't continue**; the sidebar marks the chat "Continues at 3:30 AM".
