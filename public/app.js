@@ -4386,7 +4386,9 @@ async function loadUsage() {
   try {
     const u = await api('/api/usage?agent=' + encodeURIComponent(ui.agent));
     box.innerHTML = '';
-    box.appendChild(el('div', 'u-head', `${agentLabel(ui.agent)} · ${u.plan ? 'Plan: ' + u.plan : 'API key / no plan limits'}`));
+    // An agent may have plan limits without naming its plan (Gemini).
+    const plan = u.plan ? ' · Plan: ' + u.plan : u.limits.length ? '' : ' · API key / no plan limits';
+    box.appendChild(el('div', 'u-head', agentLabel(ui.agent) + plan));
     for (const l of u.limits) box.appendChild(usageRow(l));
     if (!u.limits.length) box.appendChild(el('div', 'muted', 'Plan rate limits are not available for this login.'));
     if ((await loadOptions(ui.agent).catch(() => null))?.resumes) box.appendChild(await autoResumeToggle());

@@ -131,8 +131,11 @@ The mode, model and effort menus show what the chosen agent offers:
   ends the turn with a note naming what was refused. Commands can also be
   allowed one by one with `permissions.allow` rules in
   `~/.gemini/antigravity-cli/settings.json` (e.g. `command(git)`). Models
-  are the ones `agy models` lists for your account. There is no effort menu,
-  no **Usage** panel, and messages are text only.
+  are the ones `agy models` lists for your account. **Usage** shows the
+  5-hour and weekly limits of each model group (Gemini, and Claude & GPT),
+  read from the CLI's `/usage`; a Google AI Pro or Ultra plan on the
+  signed-in account raises them. There is no effort menu, and messages are
+  text only.
 
 For Codex and opencode the server starts a private `codex app-server` /
 `opencode serve` the first time it is needed and stops it when the server
@@ -149,8 +152,11 @@ of the limit's window that has gone by, which is where an even pace would be
 by now. A 7-day limit that resets in two days expects 71%. The bar turns
 amber when usage is more than 10 points past the tick, and red from 90%
 whatever the pace. The window lengths are 5 hours and 7 days for Claude
-Code, whatever Codex reports, and 5 hours, 7 days and 30 days (taken as a
-month) for OpenCode Go. Limits without a reset time, such as extra usage,
+Code, whatever Codex reports, 5 hours, 7 days and 30 days (taken as a
+month) for OpenCode Go, and 5 hours and 7 days for Gemini. Gemini's come
+from `agy -p /usage --output-format json`, run in the system temp folder; it
+answers without starting a conversation, and is asked at most once a
+minute. Limits without a reset time, such as extra usage,
 get no tick.
 
 A Claude Code turn that ends on a plan limit pauses the chat instead of
@@ -180,6 +186,12 @@ result that failed with HTTP 429 or says "You've hit your … limit".
   limit has reset. Continue where you left off." The rest of the queue
   follows as usual. A paused chat isn't running, so it doesn't block a
   restart.
+- A Gemini turn that fails with an error about quota (`quota`,
+  `RESOURCE_EXHAUSTED`, a rate limit) pauses the same way. If the error says
+  when it resets ("resets in 51h29m") that time is used, otherwise the
+  latest reset among the used-up limits in **Usage**, otherwise half an
+  hour. Google's quota and `/usage` don't always agree; a chat that
+  continues while Google still refuses it just pauses again.
 - **Continue now** tries at once, without checking usage. **Don't continue**
   ends the wait and puts the queued messages back into that device's message
   box. **Send now** on a queued message also continues at once, with it.
