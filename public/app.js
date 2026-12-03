@@ -391,6 +391,17 @@ function expandWorkspace(dir) {
   ui.expandedWorkspace = dir;
 }
 
+// Workspaces folded down to just their heading, kept per browser. Clicking a
+// heading steps through recent → all chats → folded → recent.
+const foldedWorkspaces = new Set((() => {
+  try { return JSON.parse(localStorage.getItem('cw_folded_workspaces')) || []; } catch { return []; }
+})());
+function setFolded(dir, folded) {
+  if (folded) foldedWorkspaces.add(dir);
+  else foldedWorkspaces.delete(dir);
+  localStorage.setItem('cw_folded_workspaces', JSON.stringify([...foldedWorkspaces]));
+}
+
 function renderSessions() {
   const attention = $('attention');
   const workspaces = $('workspaces');
@@ -424,19 +435,28 @@ function renderSessions() {
     if (waiting) counts.push(`${waiting} waiting`);
     if (unread) counts.push(`${unread} unread`);
     const detail = el('span', 'workspace-detail', counts.join(' · ') || `${p.sessions} conversation${p.sessions === 1 ? '' : 's'}`);
-    head.append(name, detail);
+    const folded = foldedWorkspaces.has(p.dir);
+    const expanded = !folded && ui.expandedWorkspace === p.dir && ui.dir === p.dir;
+    head.setAttribute('aria-expanded', String(!folded));
+    head.append(name, detail, el('span', 'workspace-chevron'));
     head.onclick = async () => {
       if (ui.dir !== p.dir) {
         setProject(p.dir);
         newConversation();
         await loadSessions();
       }
-      if (ui.expandedWorkspace === p.dir) ui.expandedWorkspace = null;
-      else expandWorkspace(p.dir);
+      if (foldedWorkspaces.has(p.dir)) {
+        setFolded(p.dir, false);
+        if (ui.expandedWorkspace === p.dir) ui.expandedWorkspace = null;
+      } else if (ui.expandedWorkspace === p.dir) {
+        ui.expandedWorkspace = null;
+        setFolded(p.dir, true);
+      } else expandWorkspace(p.dir);
       renderSessions();
     };
     section.appendChild(head);
-    const expanded = ui.expandedWorkspace === p.dir && ui.dir === p.dir;
+    section.classList.toggle('folded', folded);
+    if (folded) { workspaces.appendChild(section); continue; }
     const rows = expanded ? collapseGroups(ui.sessions).slice(0, ui.shownCount) : collapseGroups(p.recent);
     const total = expanded ? ui.sessions.length : p.sessions;
     const active = p.dir === ui.dir && ui.sessions.find((s) => (ui.group ? s.group?.id === ui.group.id : s.key === ui.key));

@@ -108,6 +108,10 @@ select { max-width: 100%; min-width: 0; padding: 8px 10px; cursor: pointer; }
 /* The Chat workspace isn't a folder of yours: dashed, like a note rather than a box. */
 .workspace-group.chat { border-style: dashed; }
 .workspace-heading { width: 100%; border: 0; border-radius: 0; background: transparent; text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 11px 13px; }
+.workspace-heading { position: relative; padding-right: 34px; }
+/* Points down while the workspace lists chats, right when it is folded. */
+.workspace-chevron { position: absolute; right: 15px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
+.workspace-heading[aria-expanded="false"] .workspace-chevron { margin-top: -4px; transform: rotate(-45deg); }
 .workspace-heading.selected { background: color-mix(in srgb, var(--accent) 9%, transparent); }
 .workspace-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 720; }
 .workspace-detail { color: var(--muted); font-size: 11px; }
