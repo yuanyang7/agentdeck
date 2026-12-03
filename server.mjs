@@ -916,7 +916,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/agents') {
-      return send(res, 200, (await availableBackends()).map((b) => ({ id: b.id, label: b.label, move: !!b.move })));
+      return send(res, 200, (await availableBackends()).map((b) => ({ id: b.id, label: b.label, move: !!b.move, delete: !!b.delete })));
     }
 
     if (p === '/api/options') {
@@ -1453,6 +1453,35 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
 
+    if (p === '/api/delete' && req.method === 'POST') {
+      // Deletes a chat from its agent's own store, for good. Only ever on the
+      // user's say-so: the page asks first and sends `confirmed` once they
+      // agree. A turn running here is stopped first.
+      const { agent, sessionId, dir, confirmed } = await readJson(req);
+      const backend = await backendFor(agent);
+      if (!backend) return send(res, 400, { error: 'Unknown agent' });
+      if (!backend.delete) return send(res, 400, { error: `${backend.label} cannot delete conversations.` });
+      if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return send(res, 400, { error: 'Bad session' });
+      if (confirmed !== true) return send(res, 400, { error: 'Confirm the delete first.' });
+      if (typeof dir !== 'string' || !path.isAbsolute(dir)) return send(res, 400, { error: 'Bad folder' });
+      // Another app writing the chat would write it back.
+      const working = backend.working ? await Promise.resolve().then(() => backend.working()).catch(() => []) : [];
+      if (working.includes(sessionId) && !hub.find(agent, sessionId)?.running) {
+        return send(res, 409, { error: 'This chat is working in another app. Stop it there before deleting it.' });
+      }
+      await hub.interrupt(`${agent}:${sessionId}`).catch(() => {});
+      await hub.settled(`${agent}:${sessionId}`);
+      try {
+        await backend.delete(sessionId, dir);
+      } catch (err) {
+        console.error(`${backend.id} delete ${sessionId} failed:`, err.message);
+        return send(res, 500, { error: `${backend.label} could not delete it: ${err?.message || err}` });
+      }
+      forgetChat(backend.id, sessionId, dir);
+      hub.broadcast({ type: 'chat_deleted', agent: backend.id, sessionId, dir });
+      return send(res, 200, { ok: true });
+    }
+
     if (p === '/api/memory') {
       // What chats remember across conversations (lib/memory.mjs).
       if (req.method === 'POST') {
@@ -1493,12 +1522,18 @@ async function endPrivate(backend, sessionId, dir) {
   } catch (err) {
     console.error(`${backend.id} delete ${sessionId} failed:`, err.message);
   }
-  privates.remove(backend.id, sessionId);
-  // agentdeck's own records of it: settings, tags, the unread flag.
-  forgetSettings(backend.id, sessionId);
-  setTags(backend.id, sessionId, []);
-  markRead(backend.id, sessionId);
-  hub.forget(`${backend.id}:${sessionId}`);
+  forgetChat(backend.id, sessionId, dir);
+}
+
+// A deleted chat: agentdeck's own records of it go too (settings, tags, the
+// unread flag, its place in a group, a pause at a usage limit).
+function forgetChat(agent, sessionId, dir) {
+  privates.remove(agent, sessionId);
+  forgetSettings(agent, sessionId);
+  setTags(agent, sessionId, []);
+  markRead(agent, sessionId);
+  groups.drop(agent, sessionId);
+  hub.forget(`${agent}:${sessionId}`);
   hub.broadcast({ type: 'sessions_changed', dir });
 }
 

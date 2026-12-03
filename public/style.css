@@ -53,6 +53,8 @@ button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 650; }
 button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 button.danger { color: var(--danger); }
+button.destructive { background: var(--danger); color: var(--card); border-color: var(--danger); font-weight: 650; }
+button.destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 86%, var(--text)); border-color: color-mix(in srgb, var(--danger) 86%, var(--text)); }
 button.icon { background: transparent; border: 0; }
 select, input { background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
 select { max-width: 100%; min-width: 0; padding: 8px 10px; cursor: pointer; }
@@ -144,6 +146,14 @@ button.tag.on { background: var(--accent); color: var(--accent-text); border-col
 .s-tag-btn { position: absolute; top: 7px; right: 7px; opacity: 0; background: transparent; border: 0; padding: 3px 5px; font-size: 13px; }
 .sessions li:hover .s-tag-btn, .s-tag-btn:focus-visible { opacity: 1; }
 @media (hover: none) { .s-tag-btn { opacity: .75; } }
+/* Delete sits beside Edit tags on a pointer; on touch it's in the open chat's header instead. */
+.s-del-btn { display: none; position: absolute; top: 7px; right: 7px; opacity: 0; background: transparent; border: 0; padding: 4px 5px; line-height: 0; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) {
+  .s-del-btn { display: block; }
+  .sessions li.deletable .s-tag-btn { right: 34px; }
+  .sessions li:hover .s-del-btn, .s-del-btn:focus-visible { opacity: 1; }
+  .s-del-btn:hover { color: var(--danger); }
+}
 .close-sidebar, .sidebar-backdrop { display: none; }
 
 /* Conversation */
@@ -156,6 +166,7 @@ button.tag.on { background: var(--accent); color: var(--accent-text); border-col
 .subtitle-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .move-chat { flex: none; padding: 0 6px; font-size: 11px; line-height: 16px; border-radius: 6px; color: var(--muted); background: transparent; border: 1px solid var(--border); }
 .move-chat:hover { color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .delete-chat:hover { color: var(--danger); border-color: var(--danger); } }
 .move-confirm { font-size: 13px; margin: 12px 0 0; overflow-wrap: anywhere; }
 #toggle-sidebar { display: none; }
 .status { color: var(--muted); font-size: 12px; white-space: nowrap; }

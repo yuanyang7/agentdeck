@@ -341,6 +341,29 @@ with the chat open follow it to its new workspace. Files the chat already
 made stay where they are, and a chat open in a terminal or desktop app at
 the same time keeps writing where it was.
 
+## Deleting a chat
+
+`POST /api/delete { agent, sessionId, dir, confirmed: true }` deletes a chat
+for good. Like a move, it only runs on the user's say-so: the page's dialog
+names the chat and sends `confirmed` when **Delete chat** is pressed, and the
+server refuses a request without it. A turn running here is stopped first
+(its queued messages are dropped); a chat that looks mid-turn in another app
+is refused, since that app would write it back. The server then calls the
+agent's `delete`, the same one that ends a [private chat](#private-chats):
+Claude Code's transcript and its folder of subagent transcripts are removed;
+Codex's thread is archived and its rollout file removed; opencode's session
+is deleted through its API; Gemini's conversation database, summary row and
+cached record are removed. If that fails, the error is shown in the dialog
+and agentdeck keeps its records. Otherwise agentdeck's own records go too:
+settings, tags, the unread flag, a pause at a usage limit, and the chat's
+place in a [group](#several-agents-at-once) (a group goes once none of its
+members is left). The delete is broadcast as `chat_deleted`, so another page
+with the chat open goes to a new conversation and says it was deleted there.
+
+Private chats are deleted by ending them, so they show no Delete. A Compare
+group's row has none either; each member is deleted from its own chat.
+`GET /api/agents` says which agents can delete (`delete: true`).
+
 ## Workspace index
 
 When agentdeck starts a new conversation, it gives the agent a short map of

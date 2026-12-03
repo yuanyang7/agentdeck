@@ -530,6 +530,20 @@ function sessionRow(s, showWorkspace = false) {
       };
       li.appendChild(b);
     }
+    // A group's row stands for several chats; each is deleted from its own.
+    if (s.id && !s.group && canDelete(s.agent)) {
+      const d = el('button', 's-del-btn');
+      d.type = 'button';
+      d.title = 'Delete chat';
+      d.setAttribute('aria-label', `Delete “${s.title || 'Untitled'}”`);
+      d.innerHTML = TRASH_ICON;
+      d.onclick = (e) => {
+        e.stopPropagation();
+        openDeleteDialog({ agent: s.agent, sessionId: s.id, key: s.key, dir: s.dir, title: s.title || 'Untitled', running: s.running });
+      };
+      li.classList.add('deletable');
+      li.appendChild(d);
+    }
     li.onclick = () => {
       const keyboardFocus = document.activeElement === li;
       setSidebarOpen(false);
@@ -1452,10 +1466,79 @@ async function forkFrom(itemId, button) {
 async function updateForkable() {
   // Moving has the same conditions, minus the agent's options.
   $('move-chat').classList.toggle('hidden', !(ui.sessionId && !ui.running && !ui.isPrivate && ui.agents.find((a) => a.id === ui.agent)?.move));
+  // A private chat is deleted by ending it; a group, from each member's own chat.
+  $('delete-chat').classList.toggle('hidden', !(ui.sessionId && !ui.isPrivate && !ui.group && canDelete(ui.agent)));
   const agent = ui.agent;
   const o = agent ? await loadOptions(agent).catch(() => null) : null;
   if (ui.agent !== agent) return;
   $('messages').classList.toggle('can-fork', !!(o?.fork && ui.sessionId && !ui.running && !ui.isPrivate));
+}
+
+// ---------- deleting a chat ----------
+
+// Deleting removes a chat from its agent's own store for good, so other apps
+// stop listing it too. Only the dialog's Delete button sends the request.
+const deleter = { chat: null, deleting: null };
+const TRASH_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+const DELETE_HOW = {
+  claude: 'Its transcript is removed from Claude Code too, so Claude Code’s own resume list won’t show it.',
+  codex: 'Codex archives it and its transcript file is removed, so the Codex app won’t list it.',
+  opencode: 'It is deleted from opencode’s own store too.',
+  gemini: 'Its conversation is removed from Antigravity CLI too.',
+};
+
+const canDelete = (agent) => !!ui.agents.find((a) => a.id === agent)?.delete;
+
+// `chat`: { agent, sessionId, key, dir, title, running }
+function openDeleteDialog(chat) {
+  deleter.chat = chat;
+  $('delete-what').replaceChildren(el('strong', '', chat.title), ` · ${agentLabel(chat.agent)}`);
+  $('delete-how').textContent = [
+    DELETE_HOW[chat.agent] || `It is removed from ${agentLabel(chat.agent)}’s own history too.`,
+    chat.running ? 'It’s working now; deleting stops it first.' : '',
+    'This can’t be undone.',
+  ].filter(Boolean).join(' ');
+  $('delete-error').textContent = '';
+  $('delete-submit').disabled = false;
+  $('delete-submit').textContent = 'Delete chat';
+  $('delete-dialog').showModal();
+  $('delete-cancel').focus(); // the safe choice is the default
+}
+
+$('delete-chat').addEventListener('click', () => {
+  if (!ui.sessionId) return;
+  openDeleteDialog({ agent: ui.agent, sessionId: ui.sessionId, key: ui.key, dir: ui.dir, title: $('title').textContent || 'Untitled', running: ui.running });
+});
+$('delete-cancel').addEventListener('click', () => $('delete-dialog').close());
+
+$('delete-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const c = deleter.chat;
+  if (!c || deleter.deleting) return;
+  $('delete-submit').disabled = true;
+  $('delete-submit').textContent = 'Deleting…';
+  $('delete-error').textContent = '';
+  deleter.deleting = `${c.agent}:${c.sessionId}`; // its chat_deleted event is for other pages
+  try {
+    await api('/api/delete', { agent: c.agent, sessionId: c.sessionId, dir: c.dir, confirmed: true });
+    $('delete-dialog').close();
+    leaveDeleted(c, 'Deleted');
+  } catch (err) {
+    $('delete-error').textContent = err.message;
+    $('delete-submit').disabled = false;
+    $('delete-submit').textContent = 'Delete chat';
+  } finally {
+    deleter.deleting = null;
+  }
+});
+
+// A chat was deleted, here or on another device: if it is open, the page
+// goes to a new conversation and says so. The sidebar refreshes on the
+// server's sessions_changed.
+function leaveDeleted(chat, verb) {
+  if (ui.group || ui.agent !== chat.agent || ui.sessionId !== chat.sessionId) return;
+  newConversation();
+  upsert({ id: 'deleted-' + randomId(), kind: 'notice', text: `${verb} “${chat.title}”.` });
 }
 
 // ---------- moving a chat ----------
@@ -2050,6 +2133,12 @@ function connectEvents() {
       if (ui.key === key && ui.dir !== ev.to) {
         followMove({ agent: ev.agent, sessionId: ev.sessionId, key, dir: ev.from }, ev.newSessionId, ev.to, 'Moved on another device').catch((err) => alert(err.message));
       } else dismissMoveOffers(key);
+      return;
+    }
+    if (ev.type === 'chat_deleted') {
+      if (deleter.deleting === `${ev.agent}:${ev.sessionId}`) return;
+      if ($('delete-dialog').open && deleter.chat?.agent === ev.agent && deleter.chat?.sessionId === ev.sessionId) $('delete-dialog').close();
+      leaveDeleted({ agent: ev.agent, sessionId: ev.sessionId, title: $('title').textContent || 'This chat' }, 'Deleted on another device:');
       return;
     }
     if (ev.type === 'devices_changed') {
