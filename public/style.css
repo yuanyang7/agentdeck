@@ -229,6 +229,9 @@ a.fl-queue.attention { border-color: var(--warn-border); background: var(--warn-
 .empty-project { color: var(--accent); font-weight: 650; }
 .msg-user { align-self: flex-end; width: fit-content; max-width: min(80%, 680px); padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--accent) 9%, var(--border)); border-radius: 17px 17px 5px 17px; background: var(--user); word-wrap: break-word; white-space: normal; }
 .msg-user .msg-text { white-space: pre-wrap; }
+.msg-quote { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--card) 55%, transparent); color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
+.msg-quote:last-child { margin-bottom: 0; }
+.msg-text + .msg-quote { margin-top: 8px; }
 .msg-user-row { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
 .msg-user-row .msg-user { align-self: auto; }
 .msg-user-row { flex-wrap: wrap; row-gap: 4px; }
@@ -243,6 +246,23 @@ a.fl-queue.attention { border-color: var(--warn-border); background: var(--warn-
 @media (hover: none) { .can-fork .msg-fork { opacity: .75; } }
 .msg-assistant { word-wrap: break-word; font-size: 14px; line-height: 1.7; }
 .msg-assistant > :first-child { margin-top: 0; }
+/* Quote a whole reply: shown on hover or keyboard focus; on touch, select text instead. */
+.msg-assistant { position: relative; }
+.msg-assistant > :has(+ .quote-reply:last-child) { margin-bottom: 0; }
+/* In the side margin (at least 28px) by the reply's last line, clear of the text and in view where reading ends. */
+.quote-reply { position: absolute; bottom: 2px; right: -27px; display: none; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--muted); opacity: 0; user-select: none; -webkit-user-select: none; transition: opacity .12s ease-out; }
+@media (hover: hover) and (pointer: fine) {
+  .quote-reply { display: grid; }
+  .msg-assistant:hover > .quote-reply { opacity: 1; }
+  .quote-reply:hover:not(:disabled) { color: var(--text); }
+}
+.quote-reply:focus-visible { display: grid; opacity: 1; outline: 2px solid var(--accent); outline-offset: 1px; }
+.quote-reply:active:not(:disabled) { transform: scale(0.97); }
+/* Follows a text selection in the conversation (see placeQuoteSel). */
+.quote-selection { position: fixed; top: 0; left: 0; z-index: 40; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 11px; border: 0; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 12px; font-weight: 600; box-shadow: var(--shadow); user-select: none; -webkit-user-select: none; touch-action: manipulation; animation: quote-in .14s cubic-bezier(0.23, 1, 0.32, 1); }
+.quote-selection:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .quote-selection { min-height: 44px; padding: 8px 16px; font-size: 14px; } }
+@keyframes quote-in { from { opacity: 0; } }
 .msg-assistant > :last-child { margin-bottom: 0; }
 .msg-assistant a { color: var(--accent); }
 .msg-assistant pre, .tool pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; overflow-x: auto; font-size: 12px; }
@@ -392,6 +412,15 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 #send span { margin-left: 6px; }
 .composer.drag textarea, .composer.drag .composer-row { border-color: var(--accent); }
 .attachments { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
+/* Quotes waiting to go out with the next message (see renderQuotes). */
+.quotes { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 4px; max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
+.quote-chip { display: flex; align-items: flex-start; gap: 8px; padding: 6px 4px 6px 10px; border-radius: 8px; background: var(--panel); }
+.quote-chip-mark { flex: none; display: grid; margin-top: 2px; color: var(--accent); }
+.quote-chip-text { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.quote-chip-remove { flex: none; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 15px; line-height: 1; border-radius: 6px; }
+@media (hover: hover) and (pointer: fine) { .quote-chip-remove:hover:not(:disabled) { color: var(--text); background: var(--card); } }
+@media (pointer: coarse) { .quote-chip-remove { width: 36px; height: 36px; margin: -6px -2px -6px 0; } }
+.quote-chip-remove:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .attachment { position: relative; }
 .attachment-open { display: block; position: relative; padding: 0; border: 0; background: none; border-radius: 8px; cursor: pointer; touch-action: manipulation; }
 .attachment-open:active:not(:disabled) { transform: scale(0.97); }
@@ -592,6 +621,7 @@ body.stats-open { overflow: hidden; }
 .col-body > * { flex: none; min-width: 0; }
 .col-body .msg-user { max-width: 92%; }
 .compare .msg-fork { display: none; }
+.compare .quote-reply { bottom: -6px; right: -8px; }
 .col-pending { max-height: 45%; overflow-y: auto; padding: 0 12px; }
 .col-pending:empty { display: none; }
 .col-composer { display: flex; align-items: flex-end; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--card) 60%, var(--bg)); }
