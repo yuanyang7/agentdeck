@@ -170,6 +170,17 @@ the microphone off plain `http://`. See
 [docs/REFERENCE.md](docs/REFERENCE.md#voice-input) for the one-line
 `tailscale serve` setup.
 
+### Quoting
+
+Select any text in the conversation and press the **Quote** button that
+appears next to it (below the selection on a phone, clear of the phone's own
+menu). To quote a whole reply, hover it and press the quote mark in the
+margin by its last line. Quotes wait above the message box, each with a ×
+to remove it (Backspace in an empty box removes the last one). They go out
+ahead of what you type as Markdown blockquotes (`> …`), which every agent
+reads as quoted text, and your message shows them as quotes. A whole reply
+is quoted as its Markdown, so code and lists arrive intact.
+
 ### Turns
 
 One conversation runs one turn at a time. Messages sent while the agent is

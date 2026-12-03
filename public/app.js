@@ -1655,7 +1655,7 @@ function drawTurnTimes() {
 function userBubble(id, text, images, at) {
   const d = el('div', 'msg-user');
   if (images.length) d.appendChild(imageRow(images));
-  if (text) d.appendChild(el('div', 'msg-text', text));
+  if (text) d.appendChild(userText(text));
   const row = el('div', 'msg-user-row');
   const fork = el('button', 'msg-fork', '⑂');
   fork.type = 'button';
@@ -1703,6 +1703,16 @@ function renderItem(item, streaming) {
       if (!streaming) {
         addMentionedImages(d);
         addRunButtons(d);
+        if (item.text?.trim()) {
+          // Quotes the reply's Markdown, so code and lists reach the agent intact.
+          const q = el('button', 'quote-reply');
+          q.type = 'button';
+          q.innerHTML = QUOTE_ICON;
+          q.title = 'Quote this reply in your message';
+          q.setAttribute('aria-label', 'Quote this reply in your message');
+          q.addEventListener('click', () => addQuote(item.text));
+          d.appendChild(q);
+        }
       }
       return d;
     }
@@ -3208,7 +3218,155 @@ input.addEventListener('keydown', (e) => {
     e.preventDefault();
     $('composer').requestSubmit();
   }
+  // Backspace in an empty box takes back the last quote.
+  if (e.key === 'Backspace' && !input.value && input.selectionStart === 0 && quotes.length) {
+    e.preventDefault();
+    removeQuote(quotes.length - 1);
+  }
 });
+
+// ---------- quoting ----------
+
+// Selecting text anywhere in the conversation shows a Quote button beside
+// the selection; a reply can also be quoted whole from its own button. Quotes
+// wait above the message box and go out as Markdown blockquotes ahead of
+// what was typed, which every agent reads as quoted text. They stay put
+// across chats like the typed text does, and are cleared once sent.
+const quotes = [];
+const QUOTE_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7.2 6C4.9 7.3 3.5 9.6 3.5 12.6V18h6v-6H6.6c0-1.9.9-3.3 2.6-4.3zm10 0c-2.3 1.3-3.7 3.6-3.7 6.6V18h6v-6h-2.9c0-1.9.9-3.3 2.6-4.3z"/></svg>';
+
+const quoteLines = (text) => text.split('\n').map((l) => (l.trim() ? '> ' + l : '>')).join('\n');
+
+// The message as sent: each quote as its own blockquote, then the typed text.
+function composedText() {
+  return [...quotes.map(quoteLines), input.value.trim()].filter(Boolean).join('\n\n');
+}
+
+function addQuote(text) {
+  const q = text.replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!q) return;
+  quotes.push(q);
+  renderQuotes();
+  $('announcement').textContent = 'Quoted in your message';
+  input.focus({ preventScroll: true });
+}
+
+function removeQuote(i) {
+  quotes.splice(i, 1);
+  renderQuotes();
+  input.focus({ preventScroll: true });
+}
+
+function clearQuotes() {
+  quotes.length = 0;
+  renderQuotes();
+}
+
+function renderQuotes() {
+  const box = $('quotes');
+  box.replaceChildren();
+  box.classList.toggle('hidden', !quotes.length);
+  quotes.forEach((q, i) => {
+    const chip = el('div', 'quote-chip');
+    const mark = el('span', 'quote-chip-mark');
+    mark.innerHTML = QUOTE_ICON;
+    const text = el('blockquote', 'quote-chip-text', q);
+    const rm = el('button', 'quote-chip-remove', '×');
+    rm.type = 'button';
+    rm.title = 'Remove quote';
+    rm.setAttribute('aria-label', `Remove quote ${i + 1}: ${q.slice(0, 60)}`);
+    rm.addEventListener('click', () => removeQuote(i));
+    chip.append(mark, text, rm);
+    box.appendChild(chip);
+  });
+}
+
+// The floating Quote button follows a selection inside the conversation.
+const quoteSel = el('button', 'quote-selection hidden');
+quoteSel.type = 'button';
+quoteSel.innerHTML = `${QUOTE_ICON}<span>Quote</span>`;
+quoteSel.title = 'Quote the selected text in your message';
+document.body.appendChild(quoteSel);
+// Keeps the selection (and the page's focus) while the button is pressed.
+quoteSel.addEventListener('pointerdown', (e) => e.preventDefault());
+quoteSel.addEventListener('click', () => {
+  const text = selectedQuote();
+  hideQuoteSel();
+  if (!text) return;
+  getSelection().removeAllRanges();
+  addQuote(text);
+});
+
+// The selected text when the selection lies in the conversation, else ''.
+function selectedQuote() {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return '';
+  const box = $('messages');
+  const inside = (n) => n && box.contains(n.nodeType === 1 ? n : n.parentElement);
+  if (!inside(sel.anchorNode) || !inside(sel.focusNode)) return '';
+  return sel.toString().trim();
+}
+
+function hideQuoteSel() {
+  quoteSel.classList.add('hidden');
+}
+
+let quoteSelRaf = 0;
+function placeQuoteSel() {
+  quoteSelRaf ||= requestAnimationFrame(() => {
+    quoteSelRaf = 0;
+    if (!selectedQuote()) return hideQuoteSel();
+    const range = getSelection().getRangeAt(0);
+    const rects = [...range.getClientRects()].filter((r) => r.width || r.height);
+    if (!rects.length) return hideQuoteSel();
+    const area = $('messages').getBoundingClientRect();
+    // Phones draw their own menu above a selection, so this one goes below.
+    const below = matchMedia('(pointer: coarse)').matches;
+    const edge = below ? rects[rects.length - 1] : rects[0];
+    quoteSel.classList.remove('hidden');
+    const w = quoteSel.offsetWidth;
+    const h = quoteSel.offsetHeight;
+    let top = below ? edge.bottom + 10 : edge.top - h - 8;
+    // Off the visible part of the conversation: keep it at the nearer edge.
+    top = Math.max(area.top + 6, Math.min(top, area.bottom - h - 6));
+    const left = Math.max(8, Math.min(edge.left + edge.width / 2 - w / 2, innerWidth - w - 8));
+    quoteSel.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  });
+}
+
+document.addEventListener('selectionchange', placeQuoteSel);
+// Captured, so the columns of a several-agent chat move it too.
+document.addEventListener('scroll', () => {
+  if (!quoteSel.classList.contains('hidden')) placeQuoteSel();
+}, { capture: true, passive: true });
+addEventListener('resize', () => {
+  if (!quoteSel.classList.contains('hidden')) placeQuoteSel();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !quoteSel.classList.contains('hidden')) hideQuoteSel();
+});
+
+// A user message shows quoted lines (`> …`) as quotes, the rest as typed.
+function userText(text) {
+  const frag = document.createDocumentFragment();
+  let run = [];
+  let quoted = null;
+  const flush = () => {
+    const body = run.join('\n').replace(/^\n+|\n+$/g, '');
+    if (body) frag.appendChild(el(quoted ? 'blockquote' : 'div', quoted ? 'msg-quote' : 'msg-text', body));
+    run = [];
+  };
+  for (const line of text.split('\n')) {
+    const m = /^>(?: |$)(.*)$/.exec(line);
+    if (!!m !== quoted) {
+      flush();
+      quoted = !!m;
+    }
+    run.push(m ? m[1] : line);
+  }
+  flush();
+  return frag;
+}
 
 // ---------- voice input ----------
 
@@ -3981,7 +4139,7 @@ $('composer').addEventListener('drop', (e) => {
 $('composer').addEventListener('submit', async (e) => {
   e.preventDefault();
   stopVoice({ keep: true });
-  const text = input.value.trim();
+  const text = composedText();
   if ((!text && !attachments.length) || !ui.dir || $('send').disabled) return;
   $('send').disabled = true;
   if (ui.ask && !ui.key) {
@@ -4000,6 +4158,7 @@ $('composer').addEventListener('submit', async (e) => {
     try {
       await sendToGroup(text, attachments.map(({ mediaType, data }) => ({ mediaType, data })));
       input.value = '';
+      clearQuotes();
       hideCommandMenu();
       attachments.length = 0;
       renderAttachments();
@@ -4021,7 +4180,8 @@ $('composer').addEventListener('submit', async (e) => {
     ui.settings = { ...currentPick(), dirs };
     ui.isPrivate = ui.private && inChat();
     $('agent').disabled = true;
-    $('title').textContent = text.split('\n')[0].slice(0, 80) || '(image)';
+    // Named after what was typed, not the quote ahead of it.
+    $('title').textContent = (input.value.trim() || quotes[0] || '').split('\n')[0].slice(0, 80) || '(image)';
     renderPrivate();
   }
   try {
@@ -4050,6 +4210,7 @@ $('composer').addEventListener('submit', async (e) => {
     // A chat paused at a limit, or waiting for another chat, only queued it.
     setRunning(ui.running || !(r.waiting || ui.after || ui.resume));
     input.value = '';
+    clearQuotes();
     hideCommandMenu();
     attachments.length = 0;
     renderAttachments();
@@ -4344,7 +4505,8 @@ function awaitRestart() {
       // Any answer from a new process (or a refusal, if this device was
       // removed meanwhile) means it's back. The old process answers until it exits.
       if (!res.ok || me.since !== serverSince) {
-        if ($('input').value) sessionStorage.setItem('cw_draft', $('input').value);
+        // Quotes come back as `> ` lines in the box, which send the same way.
+        if (composedText()) sessionStorage.setItem('cw_draft', composedText());
         return location.reload();
       }
     } catch {}
@@ -5287,7 +5449,7 @@ async function sendToGroup(text, images) {
     resetView();
     renderGroupView();
     renderAgentPicker();
-    $('title').textContent = text.split('\n')[0].slice(0, 80) || '(image)';
+    $('title').textContent = (input.value.trim() || quotes[0] || '').split('\n')[0].slice(0, 80) || '(image)';
     $('subtitle').textContent = `${subtitleFor()} · ${agents.length} agents`;
     writeHash();
   }
