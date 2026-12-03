@@ -54,7 +54,7 @@
         <div class="title">
           <div class="topbar-eyebrow">WORKSPACE CHAT</div>
           <div id="title">New conversation</div>
-          <div class="subtitle-row"><span id="subtitle" class="muted"></span><button id="move-chat" class="move-chat hidden" type="button" title="Move this chat to another workspace">Move…</button><button id="end-private" class="move-chat hidden" type="button" title="Delete this private chat now">End private chat</button></div>
+          <div class="subtitle-row"><span id="subtitle" class="muted"></span><button id="move-chat" class="move-chat hidden" type="button" title="Move this chat to another workspace">Move…</button><button id="delete-chat" class="move-chat delete-chat hidden" type="button" title="Delete this chat">Delete…</button><button id="end-private" class="move-chat hidden" type="button" title="Delete this private chat now">End private chat</button></div>
         </div>
         <div id="project-bar" class="project-bar hidden" role="group" aria-label="Project">
           <span class="project-bar-label"><span class="hub-dot" aria-hidden="true"></span><span class="hub-name"></span></span>
@@ -263,6 +263,19 @@
       <div class="tag-actions">
         <button type="button" id="agents-cancel">Cancel</button>
         <button type="submit" class="primary" id="agents-submit">Ask 2 agents</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-dialog" class="tag-dialog" aria-labelledby="delete-heading">
+    <form method="dialog" id="delete-form">
+      <h2 id="delete-heading">Delete this chat?</h2>
+      <p id="delete-what" class="move-confirm"></p>
+      <p id="delete-how" class="muted folder-hint"></p>
+      <p id="delete-error" class="error" aria-live="polite"></p>
+      <div class="tag-actions">
+        <button type="button" id="delete-cancel">Keep it</button>
+        <button type="submit" class="destructive" id="delete-submit">Delete chat</button>
       </div>
     </form>
   </dialog>

@@ -256,6 +256,19 @@ chat to it; nothing moves until you confirm. Move is hidden while a turn is
 running. How each agent does it is in
 [docs/REFERENCE.md](docs/REFERENCE.md#moving-a-chat).
 
+### Deleting a chat
+
+**Delete…** next to the folder under the chat's title, or the bin on a
+chat's row in the sidebar (on a computer, when you point at it), opens a
+dialog that names the chat. Only its **Delete chat** button deletes it, and
+**Keep it** is the default. The chat is removed from its agent's own
+history too, not just hidden from agentdeck, so Claude Code, Codex, opencode
+or Gemini won't list it either, and its tags go with it. It can't be undone.
+A chat working in agentdeck is stopped first; one working in another app has
+to be stopped there. A row for several agents asked at once has no bin:
+delete each agent's chat from its own page. Details are in
+[docs/REFERENCE.md](docs/REFERENCE.md#deleting-a-chat).
+
 ### Workspace index
 
 Every new conversation, with any agent, starts knowing which projects are
