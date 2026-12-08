@@ -1322,6 +1322,37 @@ function addRunButtons(root) {
   }
 }
 
+// A shell block that plays a file on the host (`afplay take.wav`,
+// `open out/demo.mp4`) gets a player under it, so the file plays on the
+// device reading the chat; Run would play it out of the host's speakers.
+// Relative paths are taken from the chat's folder, where Run would run them.
+const PLAY_COMMAND = /^(?:afplay|ffplay|play|mpv|vlc|iina|mplayer|open|qlmanage)$/;
+
+function addCommandPlayers(root) {
+  const seen = new Set([...root.querySelectorAll('video, audio')].map((m) => m.getAttribute('src')));
+  for (const code of root.querySelectorAll('pre > code')) {
+    if (!SHELL_BLOCK.test(code.className)) continue;
+    const srcs = [];
+    for (const part of shellCommand(code.textContent).split(/\n|&&|\|\||;|\|/)) {
+      const words = (part.match(/"[^"]*"|'[^']*'|\S+/g) || []).map((w) => w.replace(/^(["'])(.*)\1$/, '$2'));
+      if (!PLAY_COMMAND.test(words[0] || '')) continue;
+      for (const w of words.slice(1)) {
+        if (/[*?<>$]/.test(w) || !(VIDEO_FILE.test(w) || AUDIO_FILE.test(w))) continue;
+        const file = hostPath(w);
+        const src = file && hostFile(file);
+        if (!src || seen.has(src) || seen.size >= MAX_MENTIONED) continue;
+        seen.add(src);
+        srcs.push(src);
+      }
+    }
+    if (!srcs.length) continue;
+    const row = imageRow(srcs, { quiet: true });
+    row.classList.add('mentioned');
+    const pre = code.parentElement;
+    (pre.closest('.code-block') || pre).after(row);
+  }
+}
+
 // Asks first, since a reply can say anything, then runs it like a quick
 // action and shows what it printed in a card above the composer.
 async function runSnippet(button, command) {
@@ -1806,6 +1837,7 @@ function renderItem(item, streaming) {
       if (!streaming) {
         addMentionedImages(d);
         addRunButtons(d);
+        addCommandPlayers(d);
         if (item.text?.trim()) {
           // Quotes the reply's Markdown, so code and lists reach the agent intact.
           const q = el('button', 'quote-reply');
