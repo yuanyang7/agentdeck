@@ -693,6 +693,13 @@ write to `/tmp` anyway.
   directly (MCP `audio` content in Codex, audio attachments in opencode) play
   under the tool card. A `.webm` always gets a video player, even when it only
   holds audio.
+- A shell block that plays a video or audio file on the host (`afplay`,
+  `open`, `ffplay`, `play`, `mpv`, `vlc`, `iina`, `mplayer`, `qlmanage`) gets
+  a player under it, so the file plays on the device reading the chat rather
+  than out of the host's speakers; Run still plays it on the host. Relative
+  paths are taken from the chat's folder, and paths with `*`, `?`, `<`, `>` or
+  `$` in them are left alone. Agents are also told that audio and video play
+  in the chat, so they attach clips instead of suggesting `afplay`.
 
 ### Marking up an image before sending
 

@@ -130,7 +130,8 @@ agent shares back (screenshots, tool output,
 generated images) appear inline too, loaded from the host so every device
 sees them. Click any image to view it full size. Videos (MP4, MOV, WebM)
 and audio (MP3, M4A, WAV, Ogg, FLAC) the agent links, names or returns from
-a tool play inline. See
+a tool play inline, as does a file a reply plays on the host with a command
+like `afplay take.wav` or `open demo.mp4`. See
 [docs/REFERENCE.md](docs/REFERENCE.md#images) for how images and file-name
 mentions are matched.
 
